@@ -111,8 +111,9 @@ LABEL: <file> | id: <id> | description: <what it sees> | tags: <a, b, c>
 The app parses those lines, writes/updates the pack's
 `scenes/<scene>/catalog.json` (new ids are added, existing ones can be
 renamed or improved) and the new pictures immediately appear as gallery
-buttons and in the system prompt. A
-```json block with the same fields is accepted as a fallback format.
+buttons and in the system prompt.
+
+A `json` block with the same fields is accepted as a fallback format.
 
 **Step 2** the model keeps everything in its context window for the whole
 session (`keep_images_in_context: true`), so scene matching is based on
