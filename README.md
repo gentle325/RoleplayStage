@@ -1,6 +1,8 @@
 # Roleplay Stage
 
-![Roleplay Stage - v0.1 demo mode](app_preview.png)
+<p align="center">
+  <img src="demo_web.gif" width="700" alt="Roleplay Stage - v0.1 demo mode">
+</p>
 
 A **visual-first roleplay engine**: the scene pack's gallery is the world.
 The model sees every picture as image input, writes its own catalog from
@@ -168,7 +170,8 @@ editing still works too:
    specific descriptions - that is what the LLM uses to decide when a scene
    is "appropriate" for the image.
 
-Tip: PNG/JPG both work. JPG needs Pillow - `install.bat` installs it via `requirements.txt`, or run `pip install pillow`.
+Tip: PNG/JPG both work. JPG needs Pillow - `install.bat` installs it via
+`requirements.txt`, or run `pip install pillow`.
 
 ## License
 
