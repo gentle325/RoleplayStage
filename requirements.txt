@@ -1,0 +1,2 @@
+# Roleplay Stage v0.1 - runtime dependencies
+Pillow>=10.0

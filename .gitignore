@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.tmp_*
+.venv/
+.venv_zero/
+selftest.py
+make_demo_assets.py
+strip_meta.py

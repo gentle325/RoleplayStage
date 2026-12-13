@@ -1,0 +1,91 @@
+{
+  "images": [
+    {
+      "id": "night_citadel",
+      "file": "images (1).jpg",
+      "description": "A sprawling castle of many pointed turrets with warmly lit windows at night, seen across dark water above an arched stone viaduct, with a small lantern-lit boat floating beneath and a tree silhouette in the corner.",
+      "tags": [
+        "night",
+        "castle",
+        "spires",
+        "water",
+        "viaduct",
+        "boat",
+        "lantern light",
+        "blue tones"
+      ]
+    },
+    {
+      "id": "hillspire",
+      "file": "images (2).jpg",
+      "description": "Robed children climbing worn stone steps up a grassy slope toward a castle clock tower and conical spires, with tall weathered standing stones on the left, pines, and a bright cloudy sky over hazy mountains.",
+      "tags": [
+        "students",
+        "robes",
+        "hillside",
+        "stone steps",
+        "clock tower",
+        "standing stones",
+        "overcast sky",
+        "mountains"
+      ]
+    },
+    {
+      "id": "candle_hall",
+      "file": "images (3).jpg",
+      "description": "A long dark gothic hall lined with empty wooden tables and benches flanking a central aisle, countless hanging candles glowing gold, a tall mullioned arched window at the far end, and polished flagstones reflecting the flame light.",
+      "tags": [
+        "gothic",
+        "great hall",
+        "candles",
+        "wooden tables",
+        "warm light",
+        "stone floor",
+        "arched window"
+      ]
+    },
+    {
+      "id": "spiral_stair",
+      "file": "images (4).jpg",
+      "description": "A warm amber interior of intricately carved dark wooden staircases and fan-vaulted timber ceilings, with gothic arches, a glowing multi-bulb chandelier beside a stone column, and a dark arched doorway below.",
+      "tags": [
+        "wooden staircases",
+        "carved",
+        "amber light",
+        "vaulted ceiling",
+        "gothic arch",
+        "chandelier",
+        "interior"
+      ]
+    },
+    {
+      "id": "portrait_chamber",
+      "file": "images (5).jpg",
+      "description": "A stone chamber whose walls are crowded with tilting, overlapping gilt-framed portraits above a central gothic arch; inside the arch an armored statue stands on a raised stepped dais beneath a chandelier, with glass cabinets and rope stanchions below.",
+      "tags": [
+        "portraits",
+        "gallery",
+        "gothic arch",
+        "armored statue",
+        "dais",
+        "chandelier",
+        "display cabinets",
+        "rope barrier"
+      ]
+    },
+    {
+      "id": "rockspire",
+      "file": "images.jpg",
+      "description": "A grey stone castle with steep conical turrets perched on a rugged rocky crag, viewed from afar over dark conifer treetops beneath a pale washed-out sky.",
+      "tags": [
+        "castle",
+        "crag",
+        "turrets",
+        "distant view",
+        "evergreens",
+        "pale sky",
+        "rock"
+      ]
+    }
+  ]
+}
