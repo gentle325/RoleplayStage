@@ -3,88 +3,132 @@
     {
       "id": "night_citadel",
       "file": "images (1).jpg",
-      "description": "A sprawling castle of many pointed turrets with warmly lit windows at night, seen across dark water above an arched stone viaduct, with a small lantern-lit boat floating beneath and a tree silhouette in the corner.",
+      "kind": "place",
+      "description": "Sprawling castle of many pointed turrets with warmly lit windows at night, seen across dark water above an arched stone viaduct, small lantern-lit boat below, tree silhouette in corner",
       "tags": [
-        "night",
         "castle",
-        "spires",
+        "night",
         "water",
-        "viaduct",
-        "boat",
-        "lantern light",
-        "blue tones"
+        "lantern boat",
+        "viaduct"
       ]
     },
     {
       "id": "hillspire",
       "file": "images (2).jpg",
-      "description": "Robed children climbing worn stone steps up a grassy slope toward a castle clock tower and conical spires, with tall weathered standing stones on the left, pines, and a bright cloudy sky over hazy mountains.",
+      "kind": "place",
+      "description": "Several robed children climbing worn stone steps up a grassy slope toward a castle with a clock tower and conical spires, standing stones on the left, pines and cloudy sky",
       "tags": [
-        "students",
-        "robes",
-        "hillside",
-        "stone steps",
-        "clock tower",
-        "standing stones",
-        "overcast sky",
-        "mountains"
+        "schoolchildren",
+        "castle",
+        "climb",
+        "hillspire",
+        "conical spires"
       ]
     },
     {
       "id": "candle_hall",
       "file": "images (3).jpg",
-      "description": "A long dark gothic hall lined with empty wooden tables and benches flanking a central aisle, countless hanging candles glowing gold, a tall mullioned arched window at the far end, and polished flagstones reflecting the flame light.",
+      "kind": "place",
+      "description": "Long dark gothic dining hall, two rows of empty wooden tables and benches, hundreds of candles glowing gold overhead, tall arched window at far end, flagstones reflecting flame light",
       "tags": [
+        "candlelit",
         "gothic",
-        "great hall",
-        "candles",
-        "wooden tables",
-        "warm light",
-        "stone floor",
-        "arched window"
+        "dining hall",
+        "empty tables",
+        "castle halls"
       ]
     },
     {
       "id": "spiral_stair",
       "file": "images (4).jpg",
-      "description": "A warm amber interior of intricately carved dark wooden staircases and fan-vaulted timber ceilings, with gothic arches, a glowing multi-bulb chandelier beside a stone column, and a dark arched doorway below.",
+      "kind": "place",
+      "description": "Warm amber interior of intricately carved dark wooden staircases and fan-vaulted timber ceilings, gothic arches, glowing multi-bulb chandelier beside a stone column, dark arched doorway below",
       "tags": [
-        "wooden staircases",
-        "carved",
-        "amber light",
-        "vaulted ceiling",
-        "gothic arch",
+        "amber",
+        "carved wood",
+        "spiral stairs",
         "chandelier",
-        "interior"
+        "gothic arch"
       ]
     },
     {
       "id": "portrait_chamber",
       "file": "images (5).jpg",
-      "description": "A stone chamber whose walls are crowded with tilting, overlapping gilt-framed portraits above a central gothic arch; inside the arch an armored statue stands on a raised stepped dais beneath a chandelier, with glass cabinets and rope stanchions below.",
+      "kind": "place",
+      "description": "Stone chamber crowded with tilted overlapping gilt-framed portraits above a central gothic arch, armored statue on a stepped dais beneath a chandelier, glass cabinets and rope stanchions",
       "tags": [
         "portraits",
-        "gallery",
         "gothic arch",
-        "armored statue",
-        "dais",
         "chandelier",
-        "display cabinets",
-        "rope barrier"
+        "statue",
+        "stanchions"
       ]
     },
     {
       "id": "rockspire",
       "file": "images.jpg",
-      "description": "A grey stone castle with steep conical turrets perched on a rugged rocky crag, viewed from afar over dark conifer treetops beneath a pale washed-out sky.",
+      "kind": "place",
+      "description": "Grey stone castle with steep conical turrets perched on a rugged rocky crag, viewed from afar over dark conifer treetops under a pale washed-out sky",
       "tags": [
         "castle",
-        "crag",
-        "turrets",
-        "distant view",
-        "evergreens",
-        "pale sky",
-        "rock"
+        "rock crag",
+        "conical turrets",
+        "conifer trees",
+        "washed-out sky"
+      ]
+    },
+    {
+      "id": "image_34858931",
+      "file": "image_34858931.png",
+      "kind": "character",
+      "description": "Cartoon-style young wizard boy with messy blue hair, big purple pointed hat with crescent moon and star, blue cape, cream tunic, leather belt with vials, holding a wooden staff with glowing flame tip, gentle smile",
+      "tags": [
+        "wizard",
+        "cartoon",
+        "blue hair",
+        "purple hat",
+        "staff",
+        "gentle"
+      ]
+    },
+    {
+      "id": "wizard_boy_side",
+      "file": "image_34858932.png",
+      "kind": "character",
+      "description": "Blue-haired cartoon wizard boy in profile view, standing calmly with his flame-tipped staff, patched purple hat with crescent moon, blue cape and leather belt of vials",
+      "tags": [
+        "wizard",
+        "profile",
+        "calm",
+        "staff",
+        "patched hat"
+      ]
+    },
+    {
+      "id": "wizard_boy_cheerful",
+      "file": "image_34858933.png",
+      "kind": "character",
+      "description": "Blue-haired cartoon wizard boy in a lively cheerful pose, mouth open in a wide grin, waving one hand while raising his flame-tipped staff, patched pointed hat and blue cape",
+      "tags": [
+        "wizard",
+        "cheerful",
+        "grin",
+        "waving hand",
+        "staff"
+      ]
+    },
+    {
+      "id": "wizard_boy_battle",
+      "file": "image_34858934.png",
+      "kind": "character",
+      "description": "Blue-haired cartoon wizard boy crouched in an alert combat stance, gripping his flame-tipped staff like a spear with both hands, wide-eyed determined expression, patched hat and blue cape",
+      "tags": [
+        "wizard",
+        "combat",
+        "staff spear",
+        "determined",
+        "patched hat"
       ]
     }
   ]

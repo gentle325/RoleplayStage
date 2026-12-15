@@ -1,5 +1,9 @@
 # Roleplay Stage
 
+> **v0.2 - two images, one stage.** Places and characters now rise together:
+> transparent character cutouts composite over the place scene on a shared
+> stage; rectangular art falls back to inset slots.
+
 <p align="center">
   <img src="demo_web.gif" width="700" alt="Roleplay Stage - v0.1 demo mode">
 </p>
@@ -7,8 +11,11 @@
 A **visual-first roleplay engine**: the scene pack's gallery is the world.
 The model sees every picture as image input, writes its own catalog from
 what it saw, keeps the images in context, and raises the matching art
-mid-reply (`[SHOW: id]`) as the narration unfolds - so the story is framed by
-the art, told toward images that exist.
+mid-reply - a `[SHOW: place]` line and, when a character is featured, a
+`[SHOW: character]` line - as the narration unfolds. The image panel is a
+**stage**: transparent cutouts composite over the place scene, rectangular
+art falls back to inset slots - so the story is framed by the art, told
+toward images that exist.
 
 ```
 roleplay_stage.py     main app (chat + image stage)
@@ -17,7 +24,7 @@ config.json           backend / model settings
 characters/           one .txt per character (the LLM system prompt)
 scenes/<scene_pack>/  one folder per scene pack:
     (images)          that pack's pictures (PNG/JPG/...)
-    catalog.json      that pack's image catalog (id/description/tags)
+    catalog.json      that pack's image catalog (id/kind/description/tags)
     scene.txt         that pack's scene instruction (setting, mood, rules)
 ```
 
@@ -32,8 +39,10 @@ Or, with Python and Pillow already available:
 python roleplay_stage.py
 ```
 
-It starts in **demo mode** (offline scripted backend) so you can test the
-full flow without any API key. Type things like `visit the tavern`,
+The installer creates `config.json` from `config.example.json` on first
+run (an existing `config.json` is left untouched). It starts in **demo
+mode** (offline scripted backend) so you can test the full flow without
+any API key. Type things like `visit the tavern`,
 `walk into the forest`, `attack the dragon` and watch the images change.
 
 ## Scene packs
@@ -67,7 +76,7 @@ scenes/hogwarts/          scenes/harrowgate/
 
 ## Connect a real LLM
 
-Edit `config.json`:
+Edit `config.json` (created by the installer from `config.example.json`):
 
 ```json
 {
@@ -107,13 +116,17 @@ active scene pack `scenes/<scene>/`
 replies with exactly one line per picture:
 
 ```
-LABEL: <file> | id: <id> | description: <what it sees> | tags: <a, b, c>
+LABEL: <file> | id: <id> | kind: <place|character> |
+description: <what it sees> | tags: <a, b, c>
 ```
 
 The app parses those lines, writes/updates the pack's
 `scenes/<scene>/catalog.json` (new ids are added, existing ones can be
 renamed or improved) and the new pictures immediately appear as gallery
-buttons and in the system prompt.
+buttons and in the system prompt. `kind` is `place` for a location or
+background and `character` for a person/creature that can be shown on top
+of a place; entries without a `kind` default to `place`, so v0.1 packs
+keep working.
 
 A `json` block with the same fields is accepted as a fallback format.
 
@@ -127,21 +140,25 @@ to text-only descriptions and tells you in chat.
 Config knobs: `send_images_in_context` (attach images),
 `keep_images_in_context` (retain in history), `image_max_side` (downscale).
 
-**Start over** button: wipes the conversation, gallery view, thinking
-panel and scene history, then asks the model for a fresh opening scene.
-Use it to begin a new session without restarting the app.
+**Clear** wipes the conversation, gallery view, thinking panel and scene
+history and stays idle; press **Start** to begin (or restart) a session
+with a fresh opening scene - no app restart needed.
 
 ## How the image triggering works
 
-1. Every image in a pack's `scenes/<scene>/catalog.json` has an **id** and
-   a **description**.
+1. Every image in a pack's `scenes/<scene>/catalog.json` has an **id**, a
+   **kind** (`place` or `character`) and a **description**.
 2. The active pack's catalog is injected into the LLM's system prompt.
-3. When the LLM decides the scene matches an image, it outputs a marker line
-   `[SHOW: castle]` as the **first line** of its reply.
-4. The app strips the marker from the chat and raises the image in the side
-   panel the moment that marker completes - i.e. at the beginning of the
-   reply, before the narration streams in. The player can also click gallery
-   buttons manually.
+3. When the LLM decides the scene matches, it outputs marker lines as the
+   **first lines** of its reply: `[SHOW: castle]` (the place), then - if a
+   character is featured - `[SHOW: barkeep]` (place first, character
+   second).
+4. The app strips the markers from the chat and raises the art on the
+   **stage** the moment the markers complete - i.e. at the beginning of the
+   reply, before the narration streams in. A transparent character cutout
+   composites over the place scene; rectangular art falls back to inset
+   slots (place large, character as a portrait inset). A lone marker shows
+   that image alone. The player can also click gallery buttons manually.
 
 Optional: set `"auto_keyword_images": true` to also show an image whenever
 the *player's* message contains one of an image's tags.
@@ -161,6 +178,7 @@ editing still works too:
 {
   "id": "beach",
   "file": "beach.png",
+  "kind": "place",
   "description": "A sunlit beach with palm trees at sunset.",
   "tags": ["beach", "ocean", "sunset", "shore"]
 }
@@ -168,7 +186,10 @@ editing still works too:
 
 3. Restart the app or switch to the pack in the Scene dropdown. Write good,
    specific descriptions - that is what the LLM uses to decide when a scene
-   is "appropriate" for the image.
+   is "appropriate" for the image. Set `"kind": "character"` for people and
+   creatures meant to appear on top of a place; a transparent PNG cutout
+   composites over the place art, while rectangular images (PNG or JPG)
+   fall back to inset slots.
 
 Tip: PNG/JPG both work. JPG needs Pillow - `install.bat` installs it via
 `requirements.txt`, or run `pip install pillow`.

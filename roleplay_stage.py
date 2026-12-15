@@ -22,7 +22,13 @@ How it works
       [SHOW: castle]
 
   on the FIRST line of its reply, so the picture appears at the beginning
-  of the scene, before the narration.
+  of the scene, before the narration. When a character is featured too, the
+  model may output a SECOND marker line right below the first (place first,
+  character second) and the stage shows both images together.
+* Every catalog image has a kind - "place" (a location) or "character" (a
+  person/creature) - which decides how the stage composites a pair: a
+  transparent cutout overlays the place scene; rectangular art falls back
+  to inset slots.
 
 * This app strips the marker from the chat text and raises the image in the
   side panel the moment the marker completes (mid-stream). You can also
@@ -37,6 +43,7 @@ Backends
                           llama.cpp server, etc. Configure in config.json.
 
 Run:      python roleplay_stage.py
+Selftest: python roleplay_stage.py --selftest
 """
 
 import json
@@ -116,14 +123,17 @@ SYNTH_END = (
     "session. FIRST, build the catalog: for EVERY image above - labeled and "
     "UNLABELED alike - reply with exactly one label line in this format:\n"
     "\n"
-    "    LABEL: <file or id> | id: <id> | description: <one line describing "
-    "what you actually see> | tags: <comma, separated, tags>\n"
+    "    LABEL: <file or id> | id: <id> | kind: <place|character> | "
+    "description: <one line describing what you actually see> | "
+    "tags: <comma, separated, tags>\n"
     "\n"
-    "Keep an existing id when it still fits; give each UNLABELED image a new "
-    "short lowercase id based on what the picture shows. Descriptions must "
-    "come from the picture itself, never copied from the supplied text. "
-    "THEN reply with one short line acknowledging the scene card (if one was "
-    "given), then stop and wait - do not narrate the story yet."
+    "kind is 'place' for a location/scene/background and 'character' for a "
+    "person or creature that can be shown on top of a place. Keep an existing "
+    "id when it still fits; give each UNLABELED image a new short lowercase "
+    "id based on what the picture shows. Descriptions must come from the "
+    "picture itself, never copied from the supplied text. THEN reply with one "
+    "short line acknowledging the scene card (if one was given), then stop "
+    "and wait - do not narrate the story yet."
 )
 
 
@@ -168,6 +178,57 @@ def image_data_url(path, max_side=512):
 def _looks_like_image_error(e):
     s = str(e).lower()
     return any(k in s for k in ("image", "vision", "multimodal", "base64", "400"))
+
+
+def has_transparency(path):
+    """True when the image file carries meaningful transparent pixels.
+
+    Drives the dual-image stage display mode: a character cutout with real
+    alpha is overlaid onto the place scene; anything else (JPEGs, opaque
+    PNGs) is shown as an inset instead. Unreadable files count as opaque.
+    """
+    try:
+        from PIL import Image
+        with Image.open(path) as img:
+            rgba = img.convert("RGBA")
+            lo, _hi = rgba.getchannel("A").getextrema()
+        return lo < 250
+    except Exception:
+        return False
+
+
+def compose_stage(place_path, char_path, overlay, max_side=430):
+    """Composite a character image onto a place image; returns a PIL image.
+
+    overlay=True  -> the character (a transparent cutout) is bottom-centred
+                     and large, ON TOP of the place scene.
+    overlay=False -> the character is inset as a small framed thumbnail in
+                     the bottom-right corner of the place scene.
+    """
+    from PIL import Image
+    base = Image.open(place_path).convert("RGBA")
+    base.thumbnail((max_side, max_side))
+    char = Image.open(char_path).convert("RGBA")
+    if overlay:
+        char.thumbnail((max(1, int(base.width * 0.55)),
+                        max(1, int(base.height * 0.85))))
+        x = (base.width - char.width) // 2
+        y = base.height - char.height
+        base.alpha_composite(char, (x, y))
+        return base
+    side = min(base.width, base.height)
+    thumb = max(64, int(side * 0.34))
+    char.thumbnail((thumb, thumb))
+    pad = 3
+    fw, fh = char.width + 2 * pad, char.height + 2 * pad
+    if fw > base.width - 10 or fh > base.height - 10:
+        fit = max(24, min(base.width, base.height) - 20)
+        char.thumbnail((fit, fit))
+        fw, fh = char.width + 2 * pad, char.height + 2 * pad
+    frame = Image.new("RGBA", (fw, fh), (235, 235, 235, 255))
+    frame.paste(char, (pad, pad), mask=char)
+    base.alpha_composite(frame, (base.width - fw - 8, base.height - fh - 8))
+    return base
 # matches a partial/incomplete "[SHOW: ..." fragment held back while streaming
 MARKER_PART_RE = re.compile(r"^\[S(\s*HO(\s*W(\s*:(\s*[A-Za-z0-9_\-]*)?)?)?)?$",
                             re.IGNORECASE)
@@ -189,7 +250,7 @@ DEFAULT_CONFIG = {
         "top_k": 20,
         "min_p": 0,
         "repetition_penalty": 1,
-        "max_tokens": 700,
+        "max_tokens": 32000,
     },
 }
 
@@ -218,7 +279,7 @@ def load_catalog(scene=None, path=None):
 
     scene selects the scene pack scenes/<scene>/ (default: the first pack).
     path points at a catalog file directly; image files are then resolved
-    relative to that catalog's folder.
+    relative to that catalog's folder (used by the selftest).
     """
     if path:
         cat = load_json(path, {"images": []})
@@ -231,6 +292,10 @@ def load_catalog(scene=None, path=None):
         if "id" not in entry:
             continue
         entry = dict(entry)
+        # kind is new; packs written before it exist must keep working, so
+        # anything that is not exactly "character" is treated as "place".
+        entry["kind"] = ("character"
+                         if entry.get("kind") == "character" else "place")
         fpath = entry.get("file", "")
         if not os.path.isabs(fpath):
             fpath = os.path.normpath(os.path.join(cdir, fpath))
@@ -247,6 +312,19 @@ def normalize_id(s):
     """Turn arbitrary text into a safe catalog id (lowercase, _ - only)."""
     s = re.sub(r"[^a-z0-9_\-]+", "_", str(s or "").strip().lower()).strip("_-")
     return s or ""
+
+
+def normalize_kind(value):
+    """Map arbitrary kind text to "place" or "character" (default "place").
+
+    Catalog entries and synthesis label lines carry a kind: "place" for a
+    location/scene/background, "character" for a person or creature. Anything
+    unrecognized - including the missing value of an older catalog - becomes
+    "place", which keeps pre-kind packs working unchanged.
+    """
+    s = str(value or "").strip().lower()
+    return "character" if s in ("character", "char", "person", "npc",
+                                "people") else "place"
 
 
 def scan_unlabeled_images(catalog, scene=None):
@@ -282,28 +360,33 @@ def parse_label_lines(text):
 
     Understands the instructed line protocol
 
-        LABEL: <file or id> | id: <id> | description: <...> | tags: <a, b>
+        LABEL: <file or id> | id: <id> | kind: <place|character> |
+               description: <...> | tags: <a, b>
 
     and, as a fallback, a fenced ```json block holding a list of such
-    records. Returns a list of {file, id, description, tags} dicts.
+    records. Returns a list of {file, id, description, tags, kind} dicts.
+    kind is None when the label did not state one, so callers can keep an
+    existing catalog entry's kind instead of clobbering it; "place" is the
+    default everywhere a missing kind has to resolve to a value.
     """
     text = text or ""
     recs = []
 
-    def add(ref, rec_id, desc, tags):
+    def add(ref, rec_id, desc, tags, kind=None):
         rec_id = normalize_id(rec_id)
         desc = (desc or "").strip()
         if not ref and not rec_id:
             return
         recs.append({"file": (ref or "").strip(), "id": rec_id,
-                     "description": desc, "tags": tags})
+                     "description": desc, "tags": tags,
+                     "kind": normalize_kind(kind) if kind else None})
 
     for m in LABEL_LINE_RE.finditer(text):
         parts = _split_label_body(m.group(1))
         if not parts:
             continue
         ref = parts[0].strip("\"'` ")
-        rec_id, desc, tags = "", "", []
+        rec_id, desc, tags, kind = "", "", [], None
         for p in parts[1:]:
             kv = re.match(r"^\s*([A-Za-z][A-Za-z_ ]*)\s*[:=]\s*(.*)$", p)
             if not kv:
@@ -312,12 +395,14 @@ def parse_label_lines(text):
             val = kv.group(2).strip().strip("\"'`")
             if key == "id":
                 rec_id = val
+            elif key == "kind":
+                kind = val
             elif key in ("description", "desc"):
                 desc = val
             elif key == "tags":
                 tags = [t.strip().strip("\"'`")
                         for t in re.split(r"[,;/]", val) if t.strip()]
-        add(ref, rec_id, desc, tags)
+        add(ref, rec_id, desc, tags, kind)
 
     if not recs:  # JSON fallback
         for block in re.findall(r"```(?:json)?\s*(.*?)```", text, re.DOTALL):
@@ -340,7 +425,8 @@ def parse_label_lines(text):
                 if isinstance(tags, str):
                     tags = re.split(r"[,;/]", tags)
                 add(ref, rid, desc,
-                    [str(t).strip() for t in tags if str(t).strip()])
+                    [str(t).strip() for t in tags if str(t).strip()],
+                    item.get("kind"))
     return recs
 
 
@@ -394,10 +480,13 @@ def apply_labels(catalog, labels, scene=None):
         desc = rec.get("description", "").strip() or (
             entry.get("description", "") if entry else "")
         tags = rec.get("tags") or (list(entry.get("tags", [])) if entry else [])
+        # kind: a stated kind wins; otherwise keep what the catalog already
+        # had; brand-new entries default to "place" (backward compatibility).
+        kind = rec.get("kind") or (entry.get("kind") if entry else None) or "place"
         if old_id and old_id in new and old_id != new_id:
             del new[old_id]                      # rename
         new[new_id] = {"id": new_id, "file": file_path,
-                       "description": desc, "tags": tags}
+                       "description": desc, "tags": tags, "kind": kind}
         applied.append((new_id, old_id is None))
         by_file[os.path.normcase(os.path.basename(file_path))] = new_id
         by_id[new_id] = new[new_id]
@@ -407,20 +496,21 @@ def apply_labels(catalog, labels, scene=None):
 
 
 def save_catalog(entries, scene=None, path=None):
-    """Write [{id, file, description, tags}, ...] to the pack's catalog.json."""
+    """Write [{id, file, kind, description, tags}, ...] to the pack's
+    catalog.json."""
     path = path or os.path.join(scene_dir(scene), "catalog.json")
     cat = {"images": []}
     for e in entries:
         cat["images"].append({
             "id": e["id"],
             "file": os.path.basename(e["file"]),
+            "kind": normalize_kind(e.get("kind")),
             "description": e.get("description", ""),
             "tags": list(e.get("tags", [])),
         })
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cat, f, indent=2, ensure_ascii=False)
         f.write("\n")
-
 
 # --------------------------------------------------------------------------
 # Backends
@@ -471,17 +561,23 @@ class DemoBackend:
 
     SYNTH_DEMO_LABELS = {
         "images.jpg": ("castle_day",
-                       "Stone castle on a rocky hill under an overcast daylight sky."),
+                       "Stone castle on a rocky hill under an overcast daylight sky.",
+                       "place"),
         "images (1).jpg": ("castle_night",
-                           "Castle at night in blue moonlight, lit windows above a viaduct bridge."),
+                           "Castle at night in blue moonlight, lit windows above a viaduct bridge.",
+                           "place"),
         "images (2).jpg": ("students_arrive",
-                           "Robed students climbing stone steps toward the castle on a cloudy day."),
+                           "Robed students climbing stone steps toward the castle on a cloudy day.",
+                           "place"),
         "images (3).jpg": ("great_hall",
-                           "Great hall with long dining tables under floating candles and gothic arches."),
+                           "Great hall with long dining tables under floating candles and gothic arches.",
+                           "place"),
         "images (4).jpg": ("stair_hall",
-                           "Stair hall with a carved wooden vaulted ceiling and a lit chandelier."),
+                           "Stair hall with a carved wooden vaulted ceiling and a lit chandelier.",
+                           "place"),
         "images (5).jpg": ("portrait_office",
-                           "Hall of moving portraits and display cases around a raised dais."),
+                           "Hall of moving portraits and display cases around a raised dais.",
+                           "place"),
     }
 
     def _synth_reply(self):
@@ -491,15 +587,17 @@ class DemoBackend:
         for img_id in sorted(cat):
             e = cat[img_id]
             lines.append(f"LABEL: {os.path.basename(e['file'])} | id: {img_id} | "
+                         f"kind: {e.get('kind', 'place')} | "
                          f"description: {e.get('description', '')} | "
                          f"tags: {', '.join(e.get('tags', []))}")
         for path in scan_unlabeled_images(cat, self.scene):
             name = os.path.basename(path)
-            rid, desc = self.SYNTH_DEMO_LABELS.get(
+            rid, desc, rkind = self.SYNTH_DEMO_LABELS.get(
                 name,
                 (normalize_id(os.path.splitext(name)[0]) or "scene_pic",
-                 f"Scene picture '{name}' from the gallery."))
-            lines.append(f"LABEL: {name} | id: {rid} | description: {desc} | "
+                 f"Scene picture '{name}' from the gallery.", "place"))
+            lines.append(f"LABEL: {name} | id: {rid} | kind: {rkind} | "
+                         f"description: {desc} | "
                          f"tags: {rid.replace('_', ', ')}")
         lines.append("Scene card acknowledged; the gallery is learned.")
         return "\n".join(lines)
@@ -606,16 +704,24 @@ def build_system_prompt(images, character_text):
         character_text.strip(),
         "",
         "=== SCENE IMAGE STAGE ===",
-        "A picture gallery is displayed next to the chat. Each available image "
-        "has an id.",
+        "A picture gallery is displayed next to the chat. Every image has an "
+        "id and a kind: 'place' (a location, scene or background) or "
+        "'character' (a person or creature).",
         "Whenever the current scene genuinely matches an image, output a marker "
         "line exactly like this, on its own line:",
         "",
         "    [SHOW: id]",
         "",
         "Rules:",
-        "- Output at most ONE marker per reply, on its own line as the FIRST "
-        "line of the reply, so the picture appears before the narration.",
+        "- Put marker lines on their own, as the FIRST lines of the reply, so "
+        "the picture appears before the narration.",
+        "- TWO-MARKER PROTOCOL: when the scene shows a place together with a "
+        "featured character, output the place marker FIRST and the character "
+        "marker SECOND, each on its own line. The stage then shows the place "
+        "with the character composited on top of it, or inset beside it.",
+        "- At most TWO markers per reply, and never the same marker twice. A "
+        "single marker (place only, or character only) is perfectly fine when "
+        "only one image genuinely matches.",
         "- Only use an image when the scene matches its description; do not "
         "spam images every turn.",
         "- Never talk about the marker itself; just place it on its own line.",
@@ -623,9 +729,22 @@ def build_system_prompt(images, character_text):
         "",
         "Available images:",
     ]
-    for img_id in sorted(images):
-        entry = images[img_id]
-        parts.append(f"- {img_id}: {entry.get('description', '')}")
+    places = sorted(i for i in images
+                    if images[i].get("kind", "place") != "character")
+    characters = sorted(i for i in images
+                        if images[i].get("kind", "place") == "character")
+    parts.append("  Locations (kind: place):")
+    if places:
+        for img_id in places:
+            parts.append(f"- {img_id}: {images[img_id].get('description', '')}")
+    else:
+        parts.append("- (none)")
+    parts.append("  Characters (kind: character):")
+    if characters:
+        for img_id in characters:
+            parts.append(f"- {img_id}: {images[img_id].get('description', '')}")
+    else:
+        parts.append("- (none)")
     return "\n".join(parts)
 
 
@@ -674,6 +793,7 @@ class RoleplayApp:
         self._photo = None
         self._busy = False
         self._turn_shown = set()   # image ids already raised this reply
+        self._stage_place = None   # place entry currently on the dual-image stage
 
         self.char_files = sorted(f for f in os.listdir(CHAR_DIR)
                                  if f.endswith(".txt")) if os.path.isdir(CHAR_DIR) else []
@@ -881,6 +1001,45 @@ class RoleplayApp:
         self.image_label.configure(image=photo, text="", height=0)
         self.caption.config(text=entry.get("description", os.path.basename(path)))
 
+    def show_stage_pair(self, place_entry, char_entry):
+        """Dual-image stage, display mode (c): show the place scene with the
+        character composited on top of it - an OVERLAY when the character is a
+        transparent cutout, otherwise an inset thumbnail. Without Pillow the
+        character is shown alone (the system note explains why)."""
+        place_path = place_entry["file"]
+        char_path = char_entry["file"]
+        overlay = has_transparency(char_path)
+        pdesc = place_entry.get("description") or os.path.basename(place_path)
+        cdesc = char_entry.get("description") or os.path.basename(char_path)
+        try:
+            comp = compose_stage(place_path, char_path, overlay)
+        except ImportError:
+            self.append("system",
+                        "(The dual-image stage needs Pillow - showing the "
+                        "character alone. Fix with: pip install pillow)")
+            self.show_image(char_entry)
+            return
+        except Exception as e:
+            self.append("error", f"Could not composite the stage image: {e}")
+            self.show_image(char_entry)
+            return
+        try:
+            from PIL import ImageTk
+            photo = ImageTk.PhotoImage(comp)
+        except Exception:
+            # ImageTk is broken here: route through a temp PNG that Tk reads
+            # natively (the same fallback chain show_image uses).
+            fd, tmp = tempfile.mkstemp(prefix="rs_", suffix=".png")
+            os.close(fd)
+            try:
+                comp.save(tmp, format="PNG")
+                photo = tk.PhotoImage(file=tmp)
+            finally:
+                os.unlink(tmp)      # Tk already loaded the pixels
+        self._photo = photo
+        self.image_label.configure(image=photo, text="", height=0)
+        self.caption.config(text=f"{pdesc}  +  {cdesc}")
+
     def _refresh_gallery(self):
         """Rebuild the gallery buttons after the catalog changed on disk."""
         for w in self.gallery_frame.winfo_children():
@@ -914,6 +1073,7 @@ class RoleplayApp:
         self._reload_pack()
         self._turn_shown = set()
         # reset the image stage; the conversation history stays
+        self._stage_place = None
         self._photo = None
         self.image_label.configure(image="", height=22, fg="#777777",
                                    text="(images appear here when the scene "
@@ -1054,40 +1214,44 @@ class RoleplayApp:
         ttk.Button(btns, text="Cancel", command=win.destroy).pack(side="right", padx=6)
         ttk.Button(btns, text="Save & apply", command=save).pack(side="right")
 
-    def edit_scene_card(self):
-        if not self.scene:
+    def edit_scene_card(self, scene=None):
+        """Edit a pack's scene.txt (scene=None targets the active pack)."""
+        target = str(scene or self.scene or "").strip()
+        if not target:
             self.append("error", "No scene pack selected - create a folder "
                                  "under scenes/ first.")
             return
         win = tk.Toplevel(self.root)
-        win.title(f"Scene card - {self.scene}")
+        win.title(f"Scene card - {target}")
         win.geometry("520x400")
         win.transient(self.root)
         frm = ttk.Frame(win, padding=8)
         frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text=f"Instruction for the '{self.scene}' scene pack - "
+        ttk.Label(frm, text=f"Instruction for the '{target}' scene pack - "
                             "saved to scenes/<scene>/scene.txt. Setting, mood, "
                             "NPCs, rules. Injected into every request next to "
                             "the character instructions.").pack(anchor="w")
         txt = tk.Text(frm, wrap="word", font=("Segoe UI", 10), height=12)
         txt.pack(fill="both", expand=True, pady=8)
-        txt.insert("1.0", self.scene_note)
+        txt.insert("1.0", load_scene_instruction(target))
 
         def save():
-            self.scene_note = txt.get("1.0", "end-1c")
+            text = txt.get("1.0", "end-1c")
             try:
-                os.makedirs(scene_dir(self.scene), exist_ok=True)
-                with open(os.path.join(scene_dir(self.scene), "scene.txt"),
+                os.makedirs(scene_dir(target), exist_ok=True)
+                with open(os.path.join(scene_dir(target), "scene.txt"),
                           "w", encoding="utf-8") as f:
-                    f.write(self.scene_note)
+                    f.write(text)
             except OSError as e:
                 self.append("error", f"Could not save scene instruction: {e}")
                 return
+            if target == self.scene:
+                self.scene_note = text
             self.append("system",
-                        f"Scene instruction saved to scenes/{self.scene}/scene.txt "
+                        f"Scene instruction saved to scenes/{target}/scene.txt "
                         "(applies from the next message)."
-                        if self.scene_note.strip() else
-                        f"Scene instruction cleared (scenes/{self.scene}/scene.txt).")
+                        if text.strip() else
+                        f"Scene instruction cleared (scenes/{target}/scene.txt).")
             win.destroy()
 
         btns = ttk.Frame(frm)
@@ -1095,6 +1259,7 @@ class RoleplayApp:
         ttk.Button(btns, text="Save", command=save).pack(side="right")
         ttk.Button(btns, text="Clear", command=lambda: txt.delete("1.0", "end")).pack(
             side="right", padx=6)
+
 
     # -- conversation -------------------------------------------------------
     def _wipe_state(self):
@@ -1109,6 +1274,7 @@ class RoleplayApp:
         self.think_text.delete("1.0", "end")
         self.think_text.configure(state="disabled")
         self._reset_thinking()
+        self._stage_place = None
         self._photo = None
         self.image_label.configure(
             image="", height=22, fg="#777777",
@@ -1156,10 +1322,12 @@ class RoleplayApp:
             "[SHOW: id] exactly as specified in the stage rules.")
         for img_id in sorted(self.images):
             e = self.images[img_id]
-            parts.append(f'Gallery image id="{img_id}": {e.get("description", "")}')
+            parts.append(f'Gallery image id="{img_id}" '
+                         f'[{e.get("kind", "place")}] '
+                         f'{e.get("description", "")}')
         for path in scan_unlabeled_images(self.images, self.scene):
             parts.append(f'Gallery image file="{os.path.basename(path)}" '
-                         "(UNLABELED - assign an id and describe it).")
+                         "(UNLABELED - assign an id, a kind and a description).")
         parts.append(SYNTH_END)
         return "\n\n".join(parts)
 
@@ -1176,14 +1344,17 @@ class RoleplayApp:
         for img_id in sorted(self.images):
             e = self.images[img_id]
             parts.append({"type": "text",
-                          "text": f'Gallery image id="{img_id}": {e.get("description", "")}'})
+                          "text": f'Gallery image id="{img_id}" '
+                                  f'[{e.get("kind", "place")}] '
+                                  f'{e.get("description", "")}'})
             parts.append({"type": "image_url",
                           "image_url": {"url": image_data_url(e["file"], max_side)}})
         for path in scan_unlabeled_images(self.images, self.scene):
             name = os.path.basename(path)
             parts.append({"type": "text",
                           "text": f'Gallery image file="{name}" '
-                                  "(UNLABELED - assign an id and describe it):"})
+                                  "(UNLABELED - assign an id, a kind and "
+                                  "describe it):"})
             parts.append({"type": "image_url",
                           "image_url": {"url": image_data_url(path, max_side)}})
         parts.append({"type": "text", "text": SYNTH_END})
@@ -1308,18 +1479,31 @@ class RoleplayApp:
         return events
 
     def _show_marker_image(self, img_id):
-        """Raise the picture for a [SHOW: id] marker the moment it completes.
+        """Raise the picture for a [SHOW: id] marker the moment it completes,
+        routing by kind for the dual-image stage:
+
+        - a "place" marker becomes the stage backdrop (replacing whatever was
+          there, character included);
+        - a "character" marker is composited onto the current place when one
+          is on stage (overlay for a transparent cutout, inset otherwise), or
+          shown alone when no place is active.
+
         Deduplicated per reply so the mid-stream raise and the end-of-reply
         fallback never show the same image twice."""
         if img_id in self._turn_shown:
             return
         self._turn_shown.add(img_id)
         entry = self.images.get(img_id)
-        if entry:
-            self.show_image(entry)
-        else:
+        if not entry:
             self.append("system",
                         f"(LLM referenced unknown image '{img_id}')")
+            return
+        if entry.get("kind", "place") == "character" and self._stage_place:
+            self.show_stage_pair(self._stage_place, entry)
+            return
+        if entry.get("kind", "place") == "place":
+            self._stage_place = entry
+        self.show_image(entry)
 
     def _poll(self):
         """Main-thread queue pump: all Tk updates happen here."""
@@ -1382,7 +1566,317 @@ class RoleplayApp:
         self.root.after(60, self._poll)
 
 
+def selftest():
+    cfg = load_config()
+    scenes = scene_dirs()
+    assert scenes, f"No scene packs found under {SCENES_DIR}"
+    # This is a scene test, so pin the canonical demo pack instead of trusting
+    # scenes[0]: an unrelated pack that happens to sort earlier (any name!)
+    # must not shift the active scene out from under the assertions below.
+    scene = "harrowgate"
+    assert scene in scenes, (
+        f"selftest needs the '{scene}' demo scene pack under {SCENES_DIR}; "
+        f"found: {scenes}")
+    images = load_catalog(scene)
+    instr = load_scene_instruction(scene)
+    print("scene packs:", scenes, "-> active:", scene)
+    print("scene instruction loaded:", len(instr), "chars")
+    print("catalog images:", sorted(images) or "(none)")
+    assert images, f"No images in the '{scene}' scene pack."
+
+    text = "Hello there\n[SHOW: tavern]\nBye [show: dragon]"
+    cleaned, ids = parse_markers(text)
+    assert ids == ["tavern", "dragon"], ids
+    assert "[SHOW" not in cleaned
+    print("marker parsing OK ->", ids)
+
+    url = image_data_url(next(iter(images.values()))["file"], 256)
+    assert url.startswith("data:image/jpeg;base64,") and len(url) > 1000
+    assert content_text({"content": [{"type": "text", "text": "hi"}]}) == "hi"
+    assert content_text({"content": "plain"}) == "plain"
+    print("vision helpers OK")
+
+    demo = DemoBackend()
+    demo.scene = scene   # synthesize against the pinned pack, not scenes[0]
+    greet = demo.respond([{"role": "user", "content": "(Begin the scene.)"}])
+    assert "[SHOW: tavern]" in greet
+    assert greet.startswith("[SHOW: tavern]"), "marker must lead the reply"
+
+    # marker at the START of a reply: id reported mid-stream, stripped from chat
+    class _StreamDummy:
+        _sbuf = ""
+        _filter_stream = RoleplayApp._filter_stream
+    sd = _StreamDummy()
+    ev1 = sd._filter_stream("[SHOW: tavern]\nRain ham")
+    assert ev1 == [("i", "tavern"), ("t", "\nRain ham")], ev1
+    ev2 = sd._filter_stream("mers")
+    assert ev2 == [("t", "mers")], ev2
+    ev3 = sd._filter_stream("[SHOW: dr")      # partial marker held back
+    assert ev3 == [], ev3
+    ev4 = sd._filter_stream("agon]\nBoom")
+    assert ev4 == [("i", "dragon"), ("t", "\nBoom")], ev4
+    print("stream marker ordering OK (image raised mid-stream, in order)")
+    kinds = []
+    demo.respond([{"role": "user", "content": "visit the tavern"}],
+                 on_token=lambda k, t: kinds.append(k))
+    assert "reasoning" in kinds and kinds[-1] == "content", kinds
+    fight = demo.respond([{"role": "user", "content": "I attack the dragon"}])
+    assert "[SHOW: dragon]" in fight
+    print("demo backend OK")
+
+    sp = build_system_prompt(images, "You are a test DM.")
+    for img_id in images:
+        assert f"- {img_id}:" in sp, img_id
+    print("system prompt OK (all image ids listed)")
+
+    for img_id, entry in images.items():
+        assert os.path.exists(entry["file"]), entry["file"]
+    print("all catalog files exist")
+
+    # --- synthesis labeling: model labels images & generates the catalog ----
+    unlabeled = scan_unlabeled_images(images, scene)
+    print("unlabeled images on disk:",
+          [os.path.basename(u) for u in unlabeled] or "(none)")
+    known_files = {os.path.normcase(os.path.basename(e["file"]))
+                   for e in images.values()}
+    for u in unlabeled:
+        assert os.path.normcase(os.path.basename(u)) not in known_files
+
+    sample = ("Sure, here are the labels:\n"
+              "LABEL: tavern.png | id: tavern | description: A cozy candlelit "
+              "inn, upgraded wording | tags: tavern, inn, hearth\n"
+              "- LABEL: images (2).jpg | id: keep_tower | description: A stone "
+              "tower at dusk | tags: tower, dusk\n"
+              "LABEL: forest.png | id: dark_woods | description: renamed | "
+              "tags: woods\n")
+    labels = parse_label_lines(sample)
+    assert len(labels) == 3, labels
+    assert labels[0]["id"] == "tavern"
+    assert labels[0]["tags"] == ["tavern", "inn", "hearth"]
+    assert labels[1]["id"] == "keep_tower"
+    assert labels[2]["tags"] == ["woods"]
+
+    merged, applied = apply_labels(images, labels, scene)
+    assert merged["tavern"]["description"].endswith("upgraded wording")
+    assert "keep_tower" in merged and merged["keep_tower"]["description"]
+    assert "dark_woods" in merged and "forest" not in merged
+    assert sorted(a[0] for a in applied) == ["dark_woods", "keep_tower", "tavern"]
+    print("label parsing + catalog merge OK ->",
+          sorted(i for i, _ in applied))
+
+    # model referencing an image by its ID instead of its filename
+    id_ref = parse_label_lines("LABEL: dragon | id: dragon | "
+                               "description: Wyrm sighted | tags: wyrm")
+    merged_id, applied_id = apply_labels(images, id_ref, scene)
+    assert applied_id == [("dragon", False)], applied_id
+    assert merged_id["dragon"]["description"] == "Wyrm sighted"
+    assert merged_id["dragon"]["file"] == images["dragon"]["file"]
+    print("id-referenced labels OK")
+
+    jl = parse_label_lines('```json\n[{"file": "images.jpg", "id": "castle_day", '
+                           '"description": "x", "tags": ["a", "b"]}]\n```')
+    assert len(jl) == 1 and jl[0]["id"] == "castle_day" and jl[0]["tags"] == ["a", "b"]
+    print("json label fallback OK")
+
+    demo_reply = demo.respond([{"role": "user",
+                                "content": "briefing: " + SYNTH_END}])
+    demo_labels = parse_label_lines(demo_reply)
+    assert demo_labels, "demo synthesis produced no LABEL lines"
+    demo_merged, _ = apply_labels(images, demo_labels)
+    assert set(demo_merged) >= set(images), "demo labels lost existing ids"
+    print("demo synthesis labeling OK ->", sorted(demo_merged))
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp_cat = os.path.join(td, "catalog.json")
+        first_id = sorted(demo_merged)[0]
+        first = demo_merged[first_id]
+        # copy the picture next to the temp catalog so it resolves on disk
+        shutil.copy(first["file"], td)
+        save_catalog([first], path=tmp_cat)
+        reloaded = load_catalog(path=tmp_cat)
+        assert set(reloaded) == {first_id}, (sorted(reloaded), first_id)
+        # entries are stored as bare filenames, not absolute paths
+        with open(tmp_cat, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+        assert all(os.sep not in e["file"] and "/" not in e["file"]
+                   for e in saved["images"])
+    print("catalog save/load round trip OK")
+
+    # scene-pack helpers operate on scenes/<scene>/ and scene.txt
+    old_scenes_dir = SCENES_DIR
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            os.makedirs(os.path.join(td, "testpack"))
+            globals()["SCENES_DIR"] = td
+            assert scene_dirs() == ["testpack"], scene_dirs()
+            assert resolve_scene() == "testpack"
+            assert resolve_scene("testpack") == "testpack"
+            assert scene_dir("testpack") == os.path.join(td, "testpack")
+            assert load_scene_instruction("testpack") == ""
+            with open(os.path.join(td, "testpack", "scene.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write("A misty harbour at dawn.")
+            assert load_scene_instruction("testpack") == "A misty harbour at dawn."
+            first = next(iter(images.values()))
+            shutil.copy(first["file"],
+                        os.path.join(td, "testpack", os.path.basename(first["file"])))
+            save_catalog([first], scene="testpack")
+            assert os.path.exists(os.path.join(td, "testpack", "catalog.json"))
+            reloaded = load_catalog(scene="testpack")
+            assert set(reloaded) == {first["id"]}, sorted(reloaded)
+            assert scan_unlabeled_images(reloaded, "testpack") == []
+    finally:
+        globals()["SCENES_DIR"] = old_scenes_dir
+    print("scene pack helpers OK")
+
+    # --- kind: label parsing ------------------------------------------------
+    kl = parse_label_lines(
+        "LABEL: barkeep.png | id: barkeep | kind: character | "
+        "description: A grumpy innkeeper | tags: npc\n"
+        "LABEL: room.png | id: room | kind: nonsense | description: bad | "
+        "tags: t\n"
+        "LABEL: hall.png | id: hall | description: No kind at all | tags: t")
+    assert len(kl) == 3, kl
+    assert kl[0]["kind"] == "character", kl[0]
+    assert kl[1]["kind"] == "place", kl[1]        # unknown kind -> place
+    assert kl[2]["kind"] is None, kl[2]           # omitted -> None (preserved)
+    jk = parse_label_lines('```json\n[{"file": "a.png", "id": "a", '
+                           '"kind": "character", "description": "x", '
+                           '"tags": ["y"]}]\n```')
+    assert jk and jk[0]["kind"] == "character", jk
+    print("kind parsing OK (explicit / unknown / omitted / json)")
+
+    # --- kind: catalog merge, preservation, backward-compat default ---------
+    km, ka = apply_labels(images, [kl[0]], scene)
+    assert km["barkeep"]["kind"] == "character", km["barkeep"]
+    legacy = {"hero": {"id": "hero",
+                       "file": os.path.join(scene_dir(scene), "hero.png"),
+                       "description": "x", "tags": [], "kind": "character"}}
+    rel, _ = apply_labels(
+        legacy, parse_label_lines("LABEL: hero.png | id: hero | "
+                                  "description: updated | tags: t"), scene)
+    assert rel["hero"]["kind"] == "character", "omitted kind must not demote"
+    assert rel["hero"]["description"] == "updated"
+    nm, _ = apply_labels({}, parse_label_lines("LABEL: a.png | id: newone | "
+                                               "description: y | tags: t"),
+                         scene)
+    assert nm["newone"]["kind"] == "place", "new entry defaults to place"
+    print("kind merge OK (character kept, omission preserves, default place)")
+
+    # --- kind: load_catalog backward compat + save round trip ---------------
+    with tempfile.TemporaryDirectory() as td:
+        legacy_cat = os.path.join(td, "catalog.json")
+        with open(os.path.join(td, "old.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n")
+        with open(legacy_cat, "w", encoding="utf-8") as f:
+            json.dump({"images": [{"id": "old", "file": "old.png",
+                                   "description": "d", "tags": []}]}, f)
+        assert load_catalog(path=legacy_cat)["old"]["kind"] == "place"
+        ent = {"id": "keeper", "file": os.path.join(td, "old.png"),
+               "description": "d", "tags": ["t"], "kind": "character"}
+        save_catalog([ent], path=legacy_cat)
+        with open(legacy_cat, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        assert raw["images"][0]["kind"] == "character", raw
+        back = load_catalog(path=legacy_cat)
+        assert back["keeper"]["kind"] == "character"
+    print("kind backward compat OK (missing -> place; character round-trips)")
+
+    # --- two-marker protocol: place raised first, character second ----------
+    sd2 = _StreamDummy()
+    ev = sd2._filter_stream("[SHOW: tavern]\n[SHOW: barkeep]\nThe doors open.")
+    assert [e for e in ev if e[0] == "i"] == [("i", "tavern"),
+                                              ("i", "barkeep")], ev
+    joined = "".join(e[1] for e in ev if e[0] == "t")
+    assert "SHOW" not in joined and "tavern" not in joined
+    assert "barkeep" not in joined and "The doors open." in joined
+    assert sd2._sbuf == ""
+    sd3 = _StreamDummy()      # the second marker is held back while partial
+    ev1 = sd3._filter_stream("[SHOW: tavern]\n[SHOW: bar")
+    assert ev1 == [("i", "tavern"), ("t", "\n")], ev1
+    assert sd3._sbuf == "[SHOW: bar"
+    ev2 = sd3._filter_stream("keep]\nHi")
+    assert ev2 == [("i", "barkeep"), ("t", "\nHi")], ev2
+    cleaned2, ids2 = parse_markers("[SHOW: tavern]\n[SHOW: barkeep]\nHi")
+    assert ids2 == ["tavern", "barkeep"], ids2
+    assert "SHOW" not in cleaned2
+    print("two-marker ordering OK (place first, character second, both stripped)")
+
+    # --- marker routing by kind (dual-image stage) ---------------------------
+    class _RouterDummy:
+        _show_marker_image = RoleplayApp._show_marker_image
+
+        def __init__(self):
+            self.images = {
+                "tavern": {"id": "tavern", "file": "t.png", "kind": "place",
+                           "description": "Inn", "tags": []},
+                "castle": {"id": "castle", "file": "c.png", "kind": "place",
+                           "description": "Keep", "tags": []},
+                "barkeep": {"id": "barkeep", "file": "b.png",
+                            "kind": "character", "description": "Innkeeper",
+                            "tags": []},
+            }
+            self._turn_shown = set()
+            self._stage_place = None
+            self.shown = []
+            self.notes = []
+
+        def show_image(self, entry):
+            self.shown.append(("single", entry["id"]))
+
+        def show_stage_pair(self, place, char):
+            self.shown.append(("pair", place["id"], char["id"]))
+
+        def append(self, who, text):
+            self.notes.append(text)
+
+    rd = _RouterDummy()
+    rd._show_marker_image("tavern")
+    rd._show_marker_image("barkeep")
+    assert rd.shown == [("single", "tavern"),
+                        ("pair", "tavern", "barkeep")], rd.shown
+    rd._show_marker_image("barkeep")            # dedup within the turn
+    assert len(rd.shown) == 2, rd.shown
+    rd._turn_shown = set()                      # next turn: new place resets
+    rd._show_marker_image("castle")
+    assert rd.shown[-1] == ("single", "castle")
+    assert rd._stage_place["id"] == "castle"
+    rd2 = _RouterDummy()
+    rd2._show_marker_image("barkeep")           # character alone: shown alone
+    assert rd2.shown == [("single", "barkeep")], rd2.shown
+    rd3 = _RouterDummy()
+    rd3._show_marker_image("ghost")
+    assert rd3.shown == [] and any("ghost" in n for n in rd3.notes), rd3
+    print("marker routing OK (place backdrop, character pair/alone, dedup)")
+
+    # --- dual-stage compositing (needs Pillow) ---------------------------------
+    from PIL import Image, ImageDraw
+    with tempfile.TemporaryDirectory() as td:
+        place_p = os.path.join(td, "place.png")
+        Image.new("RGB", (300, 200), (40, 60, 90)).save(place_p)
+        char_p = os.path.join(td, "char.png")
+        char = Image.new("RGBA", (120, 180), (0, 0, 0, 0))
+        ImageDraw.Draw(char).rectangle([(20, 20), (100, 160)],
+                                       fill=(200, 60, 60, 255))
+        char.save(char_p)
+        jpg_p = os.path.join(td, "place.jpg")
+        Image.new("RGB", (80, 80), (10, 20, 30)).save(jpg_p)
+        assert has_transparency(char_p) is True
+        assert has_transparency(place_p) is False
+        assert has_transparency(jpg_p) is False
+        for overlay in (True, False):
+            comp = compose_stage(place_p, char_p, overlay)
+            assert comp.size == (300, 200) and comp.mode == "RGBA", overlay
+    print("dual-stage compositing OK")
+
+
+    print("\nSELFTEST PASSED")
+
+
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
+        return
     config = load_config()
     root = tk.Tk()
     RoleplayApp(root, config)

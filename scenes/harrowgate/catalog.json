@@ -3,79 +3,82 @@
     {
       "id": "tavern",
       "file": "tavern.png",
-      "description": "Flat brown timber building with a pitched roof and two glowing square windows, a rounded brown barrel at its base, and a wooden table silhouette against a dark warm-brown glowing backdrop.",
+      "kind": "place",
+      "description": "Flat brown timber building with vertical plank siding and a triangular pitched roof, two glowing orange-yellow square windows, a rounded brown barrel at its lower-left base, and a dark wooden table silhouette at the lower right against a warm brown glowing backdrop.",
       "tags": [
         "tavern",
         "inn",
         "timber",
-        "building",
-        "windows",
-        "barrel",
-        "table",
-        "warm",
-        "night"
+        "wooden",
+        "warm-light",
+        "night",
+        "frontier",
+        "hearth"
       ]
     },
     {
       "id": "forest",
       "file": "forest.png",
-      "description": "Stylized dark green triangular conifer trees with visible brown trunks rising from misty black-green ground beneath a pale cream full moon in the upper right.",
+      "kind": "place",
+      "description": "Stylized dark green triangular conifer trees of varying heights with brown rectangular trunks rising from misty black-green ground, beneath a pale cream full moon in the upper right of a dark night sky.",
       "tags": [
         "forest",
-        "pine",
+        "pines",
         "conifers",
-        "trees",
-        "evergreen",
         "mist",
         "moon",
-        "night"
+        "night",
+        "woods",
+        "gloom"
       ]
     },
     {
       "id": "castle",
       "file": "castle.png",
-      "description": "Pixel-art grey stone fort with two crenellated towers flanking a dark central doorway, narrow glowing yellow slit windows, a red pennant on a pole above the battlements, and a pale full moon in a deep blue night sky.",
+      "kind": "place",
+      "description": "Pixel-art grey stone fort with two crenellated towers, a black central doorway in a lighter grey wall, narrow glowing yellow slit windows, a red pennant on a pole above the battlements, and a pale round moon in the upper left of a deep blue night sky.",
       "tags": [
         "castle",
-        "fort",
-        "stone",
-        "towers",
         "keep",
+        "fortress",
+        "stone",
         "night",
         "moon",
+        "towers",
         "pennant",
-        "pixel-art"
+        "dark-fantasy"
       ]
     },
     {
       "id": "storm",
       "file": "storm.png",
-      "description": "Nighttime sea scene with slanted pale-blue rain streaks, a jagged pale-yellow lightning bolt splitting dark clouds, and a band of dark blue water with arched wave crests along the bottom.",
+      "kind": "place",
+      "description": "Nighttime sea scene with slanted pale-blue rain streaks across a dark grey-blue sky, a jagged pale-yellow lightning bolt zigzagging down from the clouds, and a band of dark blue water with arched lighter wave crests along the bottom.",
       "tags": [
         "storm",
         "sea",
         "rain",
         "lightning",
         "waves",
-        "ocean",
         "night",
-        "tempest"
+        "tempest",
+        "weather"
       ]
     },
     {
       "id": "dragon",
       "file": "dragon.png",
-      "description": "Flat dark-maroon silhouette of a winged beast with raised angular pointed wings, a single glowing yellow eye, and a sharp orange snout, set against near-black with a faint warm ember glow at the lower right.",
+      "kind": "place",
+      "description": "Flat dark-maroon silhouette of a winged beast with two tall angular pointed wings raised, a rounded body, a single glowing yellow circular eye, and a sharp orange triangular snout, set against near-black with a warm orange ember glow in the lower right.",
       "tags": [
         "dragon",
         "wyrm",
         "beast",
-        "winged",
         "silhouette",
-        "eye",
-        "dark",
+        "wings",
         "ember",
-        "night"
+        "night",
+        "ominous"
       ]
     }
   ]
