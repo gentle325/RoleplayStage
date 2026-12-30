@@ -1,0 +1,26 @@
+# Roleplay Stage (Qt) - runtime dependencies
+PySide6-Essentials>=6.6   # native Qt6 GUI (Widgets/Gui/Core)
+Pillow>=10.0
+
+# Optional (background-removal / cutout tool):
+#   Windows:  install.bat rembg       -> rembg[cpu]   CPU cutouts
+#             install.bat rembg-gpu   -> rembg[gpu]   CUDA cutouts
+#   Anywhere: pip install "rembg[cpu]"   or   pip install "rembg[gpu]"
+#
+# The [cpu]/[gpu] extra is REQUIRED on rembg 2.0.9x: it no longer bundles
+# onnxruntime, and with no backend "import rembg" calls sys.exit(1)
+# (SystemExit) instead of raising ImportError - which would kill a worker
+# thread silently. stage/segmentation.py now degrades to the built-in
+# flood fill either way, but cutouts need the extra.
+#
+# The ~1 GB model downloads ONCE PER USER (not per venv) into
+# %USERPROFILE%\.rembg\models\bria-rmbg\, so a second install reuses it.
+#   file:   bria-rmbg.onnx   (BRIA RMBG 2.0, 1024331469 bytes)
+#   url:    https://github.com/danielgatis/rembg/releases/download/v0.0.0/bria-rmbg-2.0.onnx
+#   sha256: 5b486f08200f513f460da46dd701db5fbb47d79b4be4b708a19444bcd4e79958
+# rembg reads the legacy flat layout too (%USERPROFILE%\.u2net\), and
+# REMBG_HOME / U2NET_HOME relocate the root - handy for keeping the model
+# inside a portable build's own folder instead of the user profile.
+# CPU or GPU is chosen at runtime by the Card Maker's "Device:" box
+# (config.json key "segmentation_device").
+# rembg

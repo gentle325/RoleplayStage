@@ -1,0 +1,40 @@
+{
+  "backend": "demo",
+  "narrator": "narrator_dm.txt",
+  "theme": "dark",
+  "auto_keyword_images": false,
+  "scene": "",
+  "send_images_in_context": true,
+  "keep_images_in_context": true,
+  "image_max_side": 512,
+  "curate_image_max_side": 384,
+  "segmentation_device": "cpu",
+  "context_window": 32768,
+  "caption": {
+    "base_url": "",
+    "model": "",
+    "max_tokens": 0,
+    "disable_thinking": true
+  },
+  "stage_view_alpha": 0.45,
+  "stage_view_fit": "auto",
+  "stage_view_stretch": true,
+  "stage_text_max": 0.3,
+  "stage_show_thinking": true,
+  "stream_speed": 120,
+  "watch_delay_seconds": 2.0,
+  "watch_max_turns": 0,
+  "openai_compatible": {
+    "base_url": "http://127.0.0.1:8888/v1",
+    "api_key": "sk-unsloth-YOUR_KEY",
+    "model": "qwen4_abliterated:UD-IQ4_XS",
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "presence_penalty": 0,
+    "top_k": 20,
+    "min_p": 0,
+    "repetition_penalty": 1,
+    "max_tokens": 700,
+    "request_timeout": 300
+  }
+}
