@@ -154,42 +154,6 @@ vLLM, OpenRouter, OpenAI.
 
 ---
 
-## Portable build
-
-A standalone Windows folder — no Python, no venv, no installer, no admin
-rights, nothing written outside itself:
-
-```
-packaging\build_portable.bat     ->  dist\RoleplayStage\              the folder
-                                      dist\RoleplayStage-Portable-*.zip  the same, zipped
-```
-
-Copy the folder anywhere — USB stick, another PC, a network share — and
-double-click `RoleplayStage.exe`. `stage/paths.py` makes the executable's own
-folder the data root when frozen, so `scenes/`, `narrator/`, `config.json` and
-`layout.json` all live beside the exe and stay user-writable. The build seeds
-`config.json` from `config.example.json`, so a build you hand to someone never
-carries your `api_key` or local server URL.
-
-| Flag | Meaning |
-|---|---|
-| *(none)* | release build, windowed — no console window behind the GUI |
-| `--console` | console build, for tracebacks and CLI `--selftest` |
-| `--selftest` | run the built bundle's own engine suite before zipping |
-| `--clean` | wipe the PyInstaller cache first |
-| `--demo-scenes` | ship only the `harrowgate` demo card |
-| `--skip-build` | re-seed and re-zip the bundle already in `dist/` |
-
-`Selftest.bat` inside the folder performs the same check by hand: it runs
-`RoleplayStage.exe --selftest` and opens the resulting `selftest.log`.
-
-Background removal is deliberately **not** bundled — `rembg`'s ~1 GB model
-downloads once per user into `%USERPROFILE%\.rembg`, so the folder stays
-small and self-contained; until then the Card Maker falls back to the built-in
-flood-fill cutout.
-
----
-
 ## Scene cards
 
 A card is one folder under `scenes/` — a portable, human-inspectable
